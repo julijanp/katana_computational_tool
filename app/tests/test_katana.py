@@ -55,7 +55,7 @@ def _v1_run(rr_row, lam, dt, on, power_mw, n1=31, n2=289):
             irr, meas, p1, p2 = v1.decay(irr, meas, lam, dt, n1, n2, p1, p2)
         irr = v1.irradiation(irr, rr_row, dt, lam, power_mw[f] / 0.25)  # v1 multiplies by 0.25
         act[f] = meas.sum() * V
-        snaps[f] = meas.copy()
+        snaps[f] = (meas.copy(), irr.copy())
     return act, snaps
 
 
@@ -75,9 +75,12 @@ def test_engine_reproduces_v1_exactly_in_legacy_mode(rr, geom):
         ref, snaps = _v1_run(rr[o], decay_constant(nuc), dt, on, power)
         np.testing.assert_allclose(res.activity_meas[o], ref, rtol=1e-12, atol=1e-9 * ref.max())
         # voxel-level map (used by the GIF) has the same orientation as the v1 matrix
-        grids = geom.meas_to_grid(res.frames[:, o, :]) / V
+        meas_grids = geom.meas_to_grid(res.frames[:, o, :]) / V  # frames hold the whole ring
+        irr_grids = geom.irr_to_grid(res.frames[:, o, :]) / V
         for i, f in enumerate(check):
-            np.testing.assert_allclose(grids[i], snaps[f], rtol=1e-12, atol=1e-12 * snaps[f].max())
+            m_ref, i_ref = snaps[f]
+            np.testing.assert_allclose(meas_grids[i], m_ref, rtol=1e-12, atol=1e-12 * m_ref.max())
+            np.testing.assert_allclose(irr_grids[i], i_ref, rtol=1e-12, atol=1e-12 * i_ref.max())
 
 
 def test_corrected_scheme_close_to_v1(rr, geom):
@@ -287,6 +290,8 @@ measurement_file = meas.csv
 measurement_scale = 10
 gif = 1
 gif_max_frames = 20
+plot_3d = 1
+plot_3d_time = 50
 output_dir = out
 """,
     )
@@ -305,7 +310,8 @@ output_dir = out
     assert out.measurement.background == pytest.approx(2.5, rel=1e-3)
     files = set(os.listdir(tmp_path / "out"))
     for f in ("summary.csv", "timeseries_Q500.csv", "KATANA_results.xlsx", "run_info.txt", "config_used.txt",
-              "activity_N17.png", "measurement_comparison.png", "scenario_Q500.png", "activity_N17_Q500.gif"):
+              "activity_N17.png", "measurement_comparison.png", "scenario_Q500.png", "activity_N17_Q500.gif",
+              "snail3d_N17_Q500_t50.0s.png"):
         assert f in files, f
     import pandas as pd
 
@@ -318,7 +324,34 @@ def load_config_without_measurement(path):
     raw = read_config_file(path)
     raw.pop("measurement_file")
     raw["gif"] = "0"
+    raw["plot_3d"] = "0"
     return build_config(raw, base_dir=os.path.dirname(path))
+
+
+def test_gif_shows_what_drives_the_case():
+    from katana.animation import driver_panels
+
+    def case(flow, power):
+        return SimpleNamespace(flow=np.asarray(flow, float), power_mw=np.asarray(power, float))
+
+    assert driver_panels(case([0, 500, 0], [0.25] * 3)) == ["flow"]            # pump pulse
+    assert driver_panels(case([670] * 3, [0, 30, 0])) == ["power"]             # reactor pulse
+    assert driver_panels(case([0, 670, 0], [0, 30, 0])) == ["flow", "power"]   # both
+    assert driver_panels(case([500] * 3, [0.25] * 3)) == ["flow"]              # constant
+
+
+def test_activity_surface_needs_three_flow_rates(tmp_path):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from katana.run import run
+
+    p = _write(tmp_path, "irradiation_scenario = steady\nsimulation_time = 30\nflow_rate_ramp = 200, 400, 600\n"
+                         "reactor_power = 250\nplot_3d = 1\nplot_3d_case = all\noutput_dir = out\n")
+    run(load_config(p), log=lambda *a: None)
+    files = os.listdir(tmp_path / "out")
+    assert "activity_surface_N17.png" in files
+    assert sum(f.startswith("snail3d_N17_") for f in files) == 3
 
 
 def test_cli_init_and_check(tmp_path, capsys):

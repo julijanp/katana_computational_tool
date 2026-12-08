@@ -58,11 +58,25 @@ class LoopGeometry:
         """(n_nuc, 22) reaction rates -> (n_nuc, 132) in ring order."""
         return rr_by_column[:, self.irr_columns]
 
-    def meas_to_grid(self, ring_values):
-        """Measurement-snail ring values (..., 132) -> (..., 6, 22) grid as in v1 matrices."""
-        grid = np.zeros(ring_values.shape[:-1] + (SNAIL_ROWS, SNAIL_COLS))
-        grid[..., self.meas_order[:, 0], self.meas_order[:, 1]] = ring_values
+    @staticmethod
+    def _to_grid(values, order):
+        grid = np.zeros(values.shape[:-1] + (SNAIL_ROWS, SNAIL_COLS))
+        grid[..., order[:, 0], order[:, 1]] = values
         return grid
+
+    def meas_to_grid(self, values):
+        """Measurement-snail values -> (..., 6, 22) grid as in the v1 matrices.
+
+        Accepts either the 132 snail voxels or the whole ring (last axis)."""
+        if values.shape[-1] == self.size:
+            values = values[..., self.meas]
+        return self._to_grid(values, self.meas_order)
+
+    def irr_to_grid(self, values):
+        """Irradiation-snail values (132 voxels or whole ring) -> (..., 6, 22) grid."""
+        if values.shape[-1] == self.size:
+            values = values[..., self.irr]
+        return self._to_grid(values, self.irr_order)
 
     def volumes_l(self, voxel_volume):
         v = voxel_volume / 1000.0

@@ -28,12 +28,19 @@ class SimulationResult:
     activity_meas: np.ndarray   # (n_nuc, n_steps) Bq, measurement snail
     activity_irr: np.ndarray    # (n_nuc, n_steps) Bq, irradiation snail
     frame_steps: np.ndarray     # step indices of stored snail frames (may be empty)
-    frames: np.ndarray          # (n_frames, n_nuc_frames, 132) specific activity, ring order
+    frames: np.ndarray          # (n_frames, n_nuc_frames, ring size) Bq per voxel, ring order
     frame_nuclides: list
     runtime_s: float
 
     def meas(self, nuclide):
         return self.activity_meas[self.nuclides.index(nuclide)]
+
+    def frame(self, step, nuclide):
+        """Voxel activities [Bq] of the whole ring at a stored step."""
+        i = int(np.searchsorted(self.frame_steps, step))
+        if i >= len(self.frame_steps) or self.frame_steps[i] != step:
+            raise KeyError(f"step {step} was not stored")
+        return self.frames[i, self.frame_nuclides.index(nuclide)]
 
 
 def simulate(
@@ -54,8 +61,8 @@ def simulate(
         irradiation snail decayed twice in its entry step.
     initial_state : 'empty' (fresh water) or 'saturated' (irradiation snail at
         saturation for the power of the first step, rest of the loop decayed).
-    frame_steps : optional step indices at which to store the measurement-snail
-        voxel activities (for the GIF).
+    frame_steps : optional step indices at which to store the voxel activities of
+        the whole loop (for the GIF and the 3D plots).
     """
     t0 = time.perf_counter()
     g = geometry
@@ -77,10 +84,10 @@ def simulate(
 
     if frame_steps is None:
         frame_steps = np.array([], dtype=int)
-    frame_steps = np.asarray(frame_steps, dtype=int)
+    frame_steps = np.unique(np.asarray(frame_steps, dtype=int))
     frame_nuclides = list(frame_nuclides or [])
     fidx = [nuclides.index(n) for n in frame_nuclides]
-    frames = np.empty((len(frame_steps), len(fidx), g.n_snail))
+    frames = np.empty((len(frame_steps), len(fidx), g.size))
     want = np.zeros(n_steps, dtype=bool)
     want[frame_steps[(frame_steps >= 0) & (frame_steps < n_steps)]] = True
     k_frame = 0
@@ -98,7 +105,7 @@ def simulate(
         a_meas[:, f] = x[:, meas].sum(axis=1)
         a_irr[:, f] = x[:, irr].sum(axis=1)
         if want[f]:
-            frames[k_frame] = x[fidx, meas]
+            frames[k_frame] = x[fidx, :]
             k_frame += 1
 
     a_meas *= voxel_volume

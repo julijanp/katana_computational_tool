@@ -44,6 +44,8 @@ def run(cfg, log=print, make_plots=None, pre_warnings=()):
         cases = build_cases(cfg)
         if cfg.gif and not 0 <= cfg.gif_case < len(cases):
             raise ValueError(f"'gif_case' = {cfg.gif_case} but there are only {len(cases)} cases (0..{len(cases) - 1}).")
+        if cfg.plot_3d and cfg.plot_3d_case != "all" and not 0 <= cfg.plot_3d_case < len(cases):
+            raise ValueError(f"'plot_3d_case' = {cfg.plot_3d_case} but there are only {len(cases)} cases.")
         if cfg.measurement_file and not 0 <= cfg.measurement_case < len(cases):
             raise ValueError(f"'measurement_case' = {cfg.measurement_case} but there are only {len(cases)} cases.")
 
@@ -93,7 +95,23 @@ def run(cfg, log=print, make_plots=None, pre_warnings=()):
             if cfg.gif:
                 from .animation import make_gif
 
-                files.append(make_gif(cfg, results[cfg.gif_case], geometry, out_dir, measurement, log=log))
+                files.append(make_gif(cfg, results[cfg.gif_case], geometry, out_dir, measurement, log=log,
+                                      all_results=results))
+
+            if cfg.plot_3d:
+                from . import plot3d
+
+                sel = range(len(results)) if cfg.plot_3d_case == "all" else [cfg.plot_3d_case]
+                for i in sel:
+                    r = results[i]
+                    step = plot3d.snapshot_step(cfg, r, cfg.plot_3d_nuclide)
+                    snap = simulate(  # cheap re-run that stores the whole loop at that step
+                        r.case, geometry, rr, cfg.nuclides, cfg.voxel_volume,
+                        legacy_v1_numerics=cfg.legacy_v1_numerics, initial_state=cfg.initial_state,
+                        frame_steps=[step], frame_nuclides=[cfg.plot_3d_nuclide],
+                    )
+                    plot3d.plot_snail_bars(cfg, snap, geometry, step, out_dir, files)
+                plot3d.plot_activity_surface(cfg, results, out_dir, files)
 
         if cfg.get("_config_file"):
             dst = os.path.join(out_dir, "config_used.txt")

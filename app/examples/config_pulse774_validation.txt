@@ -1,0 +1,30 @@
+# ==============================
+# KATANA CONFIGURATION FILE (v2.0)
+# Issue #4: pulse irradiation scenario validation (pulse 774, FLW1 = 0.66 l/s)
+# Reproduces the comparison that v1 had hard-coded in the GIF section.
+# Needs the measured 3He data next to this file:
+#   KATANA_FLW1_066ls_TRIGA_rho_200_test_pulse_n_774.csv  (columns Time, Count_Rate)
+# ==============================
+irradiation_scenario = pulse
+simulation_time = 60
+rr_file = ../WACT_RR.xlsx
+flow_rate_ramp = 660               # cm^3/s (FLW1 = 0.66 l/s); v1 sample used 670
+pump_schedule = 0-end
+ID_TRIGA = 774
+pulse_file_pattern = ../pulse{ID}.txt
+freq_TRIGA = 20000
+MA2_TRIGA = 150
+pulse_time_offset = 0              # pulse record starts at t = 0
+
+measurement_file = KATANA_FLW1_066ls_TRIGA_rho_200_test_pulse_n_774.csv
+measurement_time_column = Time
+measurement_value_column = Count_Rate
+measurement_time_offset = 15.2     # s, as in v1
+measurement_scale = 10             # counts per 0.1 s -> cps, as in v1
+measurement_label = 3He detector
+measurement_nuclide = N17
+
+output_dir = output_pulse774_validation
+plot_zoom = 0-40
+gif = 1
+plot_3d = 1

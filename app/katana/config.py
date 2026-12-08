@@ -99,6 +99,11 @@ SCHEMA = {
     "save_excel": ("bool", True, "output"),
     "save_timeseries": ("bool", True, "output"),
     "plot_zoom": ("intervals", [(0.0, 50.0)], "output"),
+    # --- 3D PLOTS ---
+    "plot_3d": ("bool", False, "plot3d"),
+    "plot_3d_nuclide": ("str", "N17", "plot3d"),
+    "plot_3d_time": ("peak_float", "peak", "plot3d"),
+    "plot_3d_case": ("all_int", 0, "plot3d"),
     # --- GIF ---
     "gif": ("bool", False, "gif"),
     "gif_nuclide": ("str", "N17", "gif"),
@@ -254,6 +259,10 @@ def _coerce(key, kind, value):
         return None if str(value).lower() in ("none", "auto") else float(value)
     if kind == "auto_float":
         return "auto" if str(value).lower() == "auto" else float(value)
+    if kind == "peak_float":
+        return "peak" if str(value).lower() == "peak" else float(value)
+    if kind == "all_int":
+        return "all" if str(value).lower() == "all" else _to_int(value)
     if kind == "fit_float":
         return "fit" if str(value).lower() == "fit" else float(value)
     if kind == "auto_int":
@@ -349,11 +358,15 @@ def _validate(cfg):
         elif key not in nucs:
             nucs.append(key)
     cfg["nuclides"] = nucs
-    for k in ("gif_nuclide", "measurement_nuclide"):
+    for k in ("gif_nuclide", "measurement_nuclide", "plot_3d_nuclide"):
         v = cfg[k].upper().replace("-", "")
         cfg[k] = v
     if cfg.gif and cfg.gif_nuclide not in nucs:
         errors.append(f"'gif_nuclide' {cfg.gif_nuclide} is not in 'nuclides'.")
+    if cfg.plot_3d and cfg.plot_3d_nuclide not in nucs:
+        errors.append(f"'plot_3d_nuclide' {cfg.plot_3d_nuclide} is not in 'nuclides'.")
+    if cfg.plot_3d_time != "peak" and cfg.plot_3d_time < 0:
+        errors.append("'plot_3d_time' must be >= 0 s or 'peak'.")
     if cfg.measurement_file and cfg.measurement_nuclide not in nucs:
         errors.append(f"'measurement_nuclide' {cfg.measurement_nuclide} is not in 'nuclides'.")
     for n in ("N16", "N17", "O19"):
@@ -508,6 +521,8 @@ def describe(cfg):
     if cfg.measurement_file:
         lines.append(f"Measurement overlay  : {cfg.measurement_file}")
     lines.append(f"GIF                  : {'yes' if cfg.gif else 'no'}")
+    if cfg.plot_3d:
+        lines.append(f"3D plots             : {cfg.plot_3d_nuclide}, t = {cfg.plot_3d_time}, case {cfg.plot_3d_case}")
     lines.append("=" * 60)
     return "\n".join(lines)
 
@@ -568,7 +583,9 @@ pulse_power_scale = 0.25           # recorder signal -> MW (v1 calibration)
 output_dir = output_files
 plot_zoom = 0-50                   # s, extra zoomed plots
 show_plots = 0
-gif = 0
+gif = 0                            # animated GIF (snail map, pump flow / reactor power, activity)
+plot_3d = 0                        # 3D snail voxel bars (+ activity surface over time and flow rate)
+# plot_3d_time = peak              # s, or 'peak'
 """
 
 
