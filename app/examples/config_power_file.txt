@@ -1,0 +1,14 @@
+# ==============================
+# KATANA CONFIGURATION FILE (v2.0)
+# Example: reactor power history from a file (start-up, hold, scram)
+# power_example_synthetic.csv is a synthetic history for demonstration, not measured data.
+# ==============================
+irradiation_scenario = power_file
+simulation_time = 400
+rr_file = ../WACT_RR.xlsx
+flow_rate_ramp = 500
+pump_schedule = 0-end
+power_file = power_example_synthetic.csv
+power_file_units = kW
+output_dir = output_power_file
+plot_zoom = none

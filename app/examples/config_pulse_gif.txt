@@ -1,0 +1,19 @@
+# ==============================
+# KATANA CONFIGURATION FILE (v2.0)
+# Example: JSI TRIGA pulse with the pump running, GIF of the measurement snail
+# ==============================
+irradiation_scenario = pulse
+simulation_time = 40
+rr_file = ../WACT_RR.xlsx
+flow_rate_ramp = 670
+pump_schedule = 0-end
+ID_TRIGA = 774
+pulse_file_pattern = ../pulse{ID}.txt
+freq_TRIGA = 20000
+MA2_TRIGA = 150
+pulse_time_offset = 5              # s, pulse record starts 5 s into the run
+output_dir = output_pulse_gif
+gif = 1
+gif_nuclide = N17
+gif_max_frames = 200
+gif_fps = 15

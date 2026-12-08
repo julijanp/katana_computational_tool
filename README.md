@@ -63,128 +63,208 @@ These results demonstrate that the flow field in the activation loop can be effe
 ### Reactor transient scenario
 
 ## Setup
-Project is created with:
-* Python 3.8
-* Pandas
-* NumPy
-* Matplotlib
-* Math
 
-To run this project, copy the repository to your computer and start it with:
+Version 2.0 (December 2026). See [CHANGELOG.md](CHANGELOG.md) for what changed since v1.
+
+Requirements: Python ≥ 3.8 with NumPy, Pandas, Matplotlib, openpyxl and Pillow.
+
 ```
-$ python3 katana_computational_tool.py
+$ cd app
+$ pip install -r requirements.txt
+$ python3 KATANA_computational_tool.py                  # runs config.txt
+$ python3 KATANA_computational_tool.py my_case.txt      # any config file
+$ python3 KATANA_computational_tool.py --help
 ```
+
+Command-line options:
+
+| Option | Meaning |
+|---|---|
+| `config` | configuration file (default `config.txt`; a documented default is created if it is missing) |
+| `-o DIR`, `--output-dir DIR` | override `output_dir` |
+| `--check` | validate the config and all input files, then exit |
+| `--no-plots` | write tables only |
+| `--show` | open the plot windows at the end |
+| `--init` | write a documented default config file |
+| `-q` | quiet |
+
+### Code layout
+
+```
+app/
+  KATANA_computational_tool.py   entry point
+  katana/
+    config.py      config parsing, defaults, validation
+    geometry.py    loop as a ring of voxels (snails, pipes, pump)
+    nuclear.py     half-lives, reaction-rate table
+    scenarios.py   reactor power and flow on the simulation time grid
+    engine.py      transport + activation (vectorised)
+    outputs.py     CSV / Excel / run record, measurement fit
+    plotting.py    PNG figures
+    animation.py   GIF
+  examples/        ready-to-run configs (pump cycles, flow file, power file, pulse GIF)
+  tests/           regression and analytic tests (python -m pytest tests -q)
+```
+
+The loop is unrolled into one array in flow order (irradiation snail, pipe 1, measurement snail, pipe 2 + pump). Each time step the water is shifted by the number of voxels pumped, then every voxel is updated with
+$A'_{t+\Delta t} = A'_t e^{-\lambda \Delta t} + P(t)\,R\,(1-e^{-\lambda \Delta t})$, where $P$ is the reactor power in MW and $R$ the reaction rate per MW (non-zero only in the irradiation snail). With a constant flow and `time_step = auto` this is exactly the v1 scheme (one voxel per step); the tests check voxel-by-voxel agreement with the v1 functions and with the closed-form recirculating equilibrium. The simulation itself is about 50× faster than v1 (0.4 s instead of ≈ 19 s for the three-flow-rate sample config).
+
 ### KATANA Configuration Guide (`config.txt`)
-The simulation is controlled via a plain text file:
 
-```
-config.txt
-```
+The simulation is controlled by a plain text file, one `parameter_name = value` per line.
 
-#### File Format
+- Lines starting with `#` and anything after ` #` are comments; empty lines are ignored
+- Lists are comma separated: `flow_rate_ramp = 670, 500, 200`
+- Time intervals are `start-stop` in seconds; `end` means the end of the run: `pump_schedule = 32-115, 150-end`
+- Relative file paths are resolved from the folder of the config file
+- Unknown parameter names produce a warning (typos are not silently ignored); all errors are reported together before the run starts
 
-Each line follows a simple key-value structure:
+v1 config files run unchanged.
 
-```
-parameter_name = value
-```
-
-#### Rules
-- Lines starting with `#` are comments
-- Empty lines are ignored
-- Lists are comma-separated
-
----
-
-#### Example Configuration
-
-```
-# ==============================
-# KATANA CONFIGURATION FILE
-# ==============================
-
-# --- GENERAL ---
-irradiation_scenario = steady
-Nmoves = 9000
-voxel_volume = 21.65
-
-# --- FLOW ---
-flow_rate_ramp = 670,500,400,300,200,100
-
-# --- COMMON ---
-pump_start = 1000
-pump_stop = 15256
-
-# --- STEADY MODE ---
-reactor_power = 250
-
-# --- PULSE MODE ---
-ID_TRIGA = 774
-freq_TRIGA = 20000
-MA2_TRIGA = 150
-```
-
----
-
-#### Parameters
-
-##### General Parameters
-
-| Parameter | Type | Description |
-|----------|------|------------|
-| `irradiation_scenario` | string | `steady` or `pulse` |
-| `Nmoves` | int | Number of simulation time steps |
-| `voxel_volume` | float | Volume of one voxel (cm³) |
-
----
-
-##### Flow Parameters
-
-| Parameter | Type | Description |
-|----------|------|------------|
-| `flow_rate_ramp` | int or list | Flow rate(s) in cm³/s |
----
-
-##### Common Parameters
-
-| Parameter | Type | Description |
-|----------|------|------------|
-| `pump_start` | int | Time step when flow starts |
-| `pump_stop` | int | Time step when flow stops |
-
----
-
-##### Steady-State Mode
-
-Used when:
+#### Example: pump transient at full power (the 3 October 2025 validation scenario)
 
 ```
 irradiation_scenario = steady
+simulation_time = 200          # s
+initial_state = saturated      # reactor at power long before the pump starts
+flow_rate_ramp = 500           # cm^3/s
+pump_schedule = 32-115         # s
+reactor_power = 250            # kW
+uncertainty_N17 = 0.08
 ```
-| Parameter | Type | Description |
-|----------|------|------------|
-| `reactor_power` | float | Reactor power (kW) |
----
 
-##### Pulse Mode
-Used when:
+This reproduces the published curve: peak ≈ 4800 Bq of N-17 at 39 s, plateau ≈ 3000 Bq, decay after the pump stops (`app/examples/config_flow_transient.txt`).
+
+#### Example: TRIGA pulse with the pump running
 
 ```
 irradiation_scenario = pulse
+simulation_time = 60
+flow_rate_ramp = 670
+ID_TRIGA = 774
+pulse_time_offset = 5          # s, the pulse record starts 5 s into the run
+gif = 1
 ```
-| Parameter | Type | Description |
-|----------|------|------------|
-| `ID_TRIGA` | int or list | TRIGA pulse ID(s) |
-| `fig` | 0 or 1 | Gif generation |
-| `MA2_TRIGA` | int | Moving average window |
----
-#####  Required Input Files
 
-The simulation also depends on external data files:
-- `WACT_RR.xlsx` → Reaction rate data
-- `pulse<ID>.txt` → TRIGA pulse data (pulse mode only)
-Ensure these files are located in the same directory as the script.
----
+#### Parameters
+
+##### General
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `irradiation_scenario` | string | required | `steady`, `pulse` or `power_file` |
+| `simulation_time` | float | – | run length in s (same time span for every flow rate) |
+| `Nmoves` | int | 9000 | number of steps, used when `simulation_time` is not given (v1 behaviour) |
+| `time_step` | float or `auto` | `auto` | step in s; `auto` = `voxel_volume` / flow rate (one voxel per step) |
+| `voxel_volume` | float | 21.65 | voxel volume in cm³ |
+| `nuclides` | list | `N16, N17, O19` | nuclides to simulate |
+| `rr_file` | path | `WACT_RR.xlsx` | reaction-rate table (columns `N16RR`, `N17RR`, `O19RR`, 22 rows, per cm³·s at 1 MW) |
+| `initial_state` | string | `empty` | `empty` (fresh water) or `saturated` (irradiation snail at saturation for the initial power) |
+| `legacy_v1_numerics` | 0/1 | 0 | reproduce v1 to machine precision (see CHANGELOG) |
+
+##### Loop geometry
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `loop_configuration` | string | `short` | `short` (primary loop), `decay` (delay loop) or `custom` |
+| `n_voxels_pipe1` | int | 31 / 1069 | irradiation snail → measurement snail |
+| `n_voxels_pipe2` | int | 49 / 58 | measurement snail → pump → irradiation snail |
+| `n_voxels_pump` | int | 240 | pump volume (≈ 5.2 l) |
+
+##### Flow
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `flow_rate_ramp` | float or list | required* | flow rate(s) in cm³/s; one simulation per value |
+| `pump_schedule` | intervals | whole run | pump-on intervals in s, any number of start/stop cycles |
+| `pump_start`, `pump_stop` | int | – | legacy v1 pump window in steps (used only without `pump_schedule`) |
+| `flow_file` | path | – | measured flow rate (e.g. FLW1 log); replaces `flow_rate_ramp` and `pump_schedule` |
+| `flow_file_units` | string | `l/s` | `cm3/s`, `l/s`, `l/min` or `m3/h` |
+| `flow_time_column`, `flow_value_column` | string | first two numeric columns | column names in the flow file |
+| `flow_time_offset` | float | 0 | s, added to the file's time |
+
+\* not needed when `flow_file` is given. Flow files may be CSV, semicolon/tab/space separated text or xlsx, with or without a header. With a varying flow the water moves a whole number of voxels per step and the remainder is carried over, so the pumped volume is conserved exactly.
+
+##### Steady-state mode
+
+| Parameter | Type | Description |
+|---|---|---|
+| `reactor_power` | float | reactor power in kW |
+
+##### Pulse mode
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `ID_TRIGA` | int or list | required | pulse ID(s): one for all flow rates, one per flow rate, or several pulses at one flow rate |
+| `freq_TRIGA` | float | 20000 | pulse recorder DAQ frequency in Hz |
+| `MA2_TRIGA` | int | 150 | moving-average window in samples |
+| `pulse_baseline_samples` | int | 1000 | samples averaged for the zero offset |
+| `pulse_time_offset` | float | 0 | s, simulation time at which the pulse record starts |
+| `pulse_power_scale` | float | 0.25 | recorder signal → MW (the v1 calibration) |
+| `pulse_file_pattern` | string | `pulse{ID}.txt` | pulse file name |
+
+The recorder signal is integrated exactly over every time step, so the pulse energy is conserved for any flow rate.
+
+##### Power-file mode (real reactor power history)
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `power_file` | path | required | time [s], power |
+| `power_file_units` | string | `kW` | `kW`, `MW` or `W` |
+| `power_time_column`, `power_value_column` | string | first two numeric columns | column names |
+| `power_time_offset` | float | 0 | s |
+
+##### Measurement overlay (optional)
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `measurement_file` | path | – | detector data, e.g. ³He count rate |
+| `measurement_time_column`, `measurement_value_column` | string | `Time`, `Count_Rate` | column names |
+| `measurement_time_offset` | float | 0 | s, subtracted from the file's time |
+| `measurement_scale` | float | 1 | e.g. 10 for counts per 0.1 s → cps |
+| `measurement_background` | `fit` or float | `fit` | background in measured units |
+| `measurement_nuclide`, `measurement_case` | | `N17`, 0 | which activity curve and which case to compare with |
+
+The tool fits `measurement = k · A + b` and plots the measurement as `(y − b)/k` on the activity axis, so model and data share one scale. `k` (e.g. cps per Bq) is written to `summary.csv` and `run_info.txt`.
+
+##### Uncertainty
+
+`uncertainty_N16`, `uncertainty_N17`, `uncertainty_O19`: relative 1σ uncertainty of the reaction rate. The activity is linear in the reaction rate, so it is shown as a ±band in the plots and as `lo`/`hi` columns in the time series.
+
+##### Output
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `output_dir` | path | `output_files` | output folder |
+| `save_plots`, `save_excel`, `save_timeseries` | 0/1 | 1 | |
+| `show_plots` | 0/1 | 0 | open plot windows at the end |
+| `plot_zoom` | intervals | `0-50` | extra zoomed activity plots; `none` to skip |
+| `gif` | 0/1 | 0 | animated GIF (`fig` is accepted as an alias) |
+| `gif_nuclide`, `gif_case` | | `N17`, 0 | what to animate |
+| `gif_fps`, `gif_max_frames`, `gif_stride` | | 15, 300, `auto` | frame rate and number of frames |
+| `gif_log_scale` | 0/1 | 1 | log colour scale for the snail map |
+
+#### Output files
+
+| File | Content |
+|---|---|
+| `summary.csv` | per case: time step, transit times, peak and final activity per nuclide, fitted measurement factor |
+| `timeseries_<case>.csv` | time, flow, voxels moved, power, measurement- and irradiation-snail activity per nuclide |
+| `KATANA_results.xlsx` | summary, one sheet per nuclide (time/activity per case), scenario per case |
+| `activity_<nuclide>.png`, `..._zoom_*.png` | activity in the measurement snail |
+| `activity_vs_flow.png` | activity vs flow rate (several flow rates) |
+| `scenario_<case>.png` | power and flow used in the run |
+| `pulse_<ID>_<case>.png` | pulse record, moving average and per-step power |
+| `measurement_comparison.png` | model vs measurement |
+| `activity_<nuclide>_<case>.gif` | snail activity map, power and activity curve |
+| `run_info.txt` | version, date, software versions, resolved scenario, SHA-256 of every input file, loop volumes and transit times, warnings |
+| `config_used.txt` | copy of the config |
+
+#### Required input files
+
+- `WACT_RR.xlsx` → reaction rates (MCNP, JSI TRIGA model)
+- `pulse<ID>.txt` → TRIGA pulse recorder data (pulse mode)
+- optional flow, power and measurement files as configured
 
 ## References
 

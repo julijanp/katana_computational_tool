@@ -1,0 +1,17 @@
+# ==============================
+# KATANA CONFIGURATION FILE (v2.0)
+# Example: time-dependent flow rate from a file (e.g. FLW1 flowmeter log)
+# flow_example_synthetic.csv is a synthetic ramp for demonstration, not measured data.
+# ==============================
+irradiation_scenario = steady
+simulation_time = 200
+time_step = auto                   # auto = voxel_volume / max flow in the file
+rr_file = ../WACT_RR.xlsx
+initial_state = saturated
+flow_file = flow_example_synthetic.csv
+flow_file_units = l/s
+flow_time_column = time_s
+flow_value_column = flow_l_s
+reactor_power = 250
+output_dir = output_flow_file
+plot_zoom = 25-60
