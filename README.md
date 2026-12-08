@@ -102,8 +102,10 @@ app/
     outputs.py     CSV / Excel / run record, measurement fit
     plotting.py    PNG figures
     animation.py   GIF
+    loopview.py    animated loop picture (HTML)
+    plot3d.py      3D activity surface
   examples/        ready-to-run configs (pump pulse GIF, pump cycles, flow file, power file,
-                   flow ramp with 3D plots, reactor pulse GIF, pulse 774 validation)
+                   flow ramp with 3D surface, reactor pulse GIF + loop view, pulse 774 validation)
   tests/           regression and analytic tests (python -m pytest tests -q)
 ```
 
@@ -244,14 +246,20 @@ The tool fits `measurement = k · A + b` and plots the measurement as `(y − b)
 | `gif_nuclide`, `gif_case` | | `N17`, 0 | what to animate |
 | `gif_fps`, `gif_max_frames`, `gif_stride` | | 15, 300, `auto` | frame rate and number of frames |
 | `gif_log_scale` | 0/1 | 1 | log colour scale for the snail map |
-| `plot_3d` | 0/1 | 0 | 3D result plots (see below) |
-| `plot_3d_nuclide` | string | `N17` | nuclide for the 3D plots |
-| `plot_3d_time` | float or `peak` | `peak` | time of the 3D snail snapshot in s; `peak` = peak of the measurement-snail activity |
-| `plot_3d_case` | int or `all` | 0 | case(s) to draw |
+| `loop_view` | 0/1 | 0 | animated view of the loop, every voxel coloured by activity (see below) |
+| `loop_view_nuclide` | string | `N17` | nuclide shown first |
+| `loop_view_time` | float or `peak` | `peak` | time at which the view opens; `peak` = peak of the measurement-snail activity |
+| `loop_view_case` | int or `all` | 0 | case(s) to draw |
+| `loop_view_frames` | int | 240 | time frames stored |
+| `loop_view_decades` | float | 3 | range of the log colour scale |
+| `plot_3d` | 0/1 | 0 | 3D surface of the measurement-snail activity over time and flow rate (3+ flow rates) |
+| `plot_3d_nuclide` | string | `N17` | nuclide for the surface |
 
 The GIF adapts to the scenario: it animates the pump flow for a pump pulse, the reactor power for a reactor pulse, or both, under the measurement-snail activity map and above the activity curves of all cases (the measurement too, if given).
 
-`plot_3d = 1` writes `snail3d_<nuclide>_<case>_t<time>s.png`, the voxel activity of the irradiation and the measurement snail at one instant as 3D bars on the 6 × 22 voxel grid, and, with three or more flow rates, `activity_surface_<nuclide>.png`, the measurement-snail activity over time and flow rate.
+`loop_view = 1` writes `loop_<case>.html`, an animated picture of the loop as in the experiment: TRIGA core, radial piercing port, irradiation snail, pipe 1, measurement snail with the detector position, pump and return line. Every model voxel is one cell, drawn in flow order and coloured by its activity, so you can watch activated water leave the irradiation snail and pass the detector. The snails are drawn as the model sees them, 6 passes × 22 voxels with column 0 on the core side and 180° turns at alternating ends; the layout is schematic, not to scale. A time slider, play button, nuclide switch and linear/log colour scale are built in; hovering a cell shows its activity; *Save PNG* exports the picture. The file is self-contained and works offline.
+
+`plot_3d = 1` writes `activity_surface_<nuclide>.png`, the measurement-snail activity as a 3D surface over time and flow rate (three or more flow rates).
 
 #### Output files
 
@@ -266,7 +274,7 @@ The GIF adapts to the scenario: it animates the pump flow for a pump pulse, the 
 | `pulse_<ID>_<case>.png` | pulse record, moving average and per-step power |
 | `measurement_comparison.png` | model vs measurement |
 | `activity_<nuclide>_<case>.gif` | snail activity map, pump flow and/or reactor power, activity curves |
-| `snail3d_<nuclide>_<case>_t<time>s.png` | 3D voxel activity of both snails at one instant |
+| `loop_<case>.html` | animated loop picture, every voxel coloured by activity over time |
 | `activity_surface_<nuclide>.png` | 3D activity over time and flow rate |
 | `run_info.txt` | version, date, software versions, resolved scenario, SHA-256 of every input file, loop volumes and transit times, warnings |
 | `config_used.txt` | copy of the config |

@@ -2,7 +2,7 @@
 # KATANA CONFIGURATION FILE (v2.0)
 # Example (issue #5): flow-rate ramp with 3D result plots
 # activity_surface_N17.png: activity vs time and flow rate
-# snail3d_N17_*.png       : voxel activity of both snails at the activity peak
+# loop_Q700.html          : animated loop view for the 0.7 l/s case
 # ==============================
 irradiation_scenario = steady
 simulation_time = 150
@@ -15,4 +15,5 @@ output_dir = output_flow_ramp_3d
 plot_zoom = none
 plot_3d = 1
 plot_3d_nuclide = N17
-plot_3d_case = 12                  # 0.7 l/s ; 'all' draws every case
+loop_view = 1
+loop_view_case = 12                # 0.7 l/s ; 'all' draws every case

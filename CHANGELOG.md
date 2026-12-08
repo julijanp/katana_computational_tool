@@ -8,7 +8,7 @@
 | #1 Steady state irradiation scenario | `steady` scenario with power from the config; real reactor power history via `irradiation_scenario = power_file`; `initial_state = saturated` |
 | #3 Add flow rate scenarios | any number of pump start/stop cycles (`pump_schedule`, s); measured flow rate (`flow_file`); common time axis (`simulation_time`) |
 | #4 Pulse irradiation scenario validation | pulse parameters from the config, energy-conserving pulse resampling, multi-flow pulse bug fixed, measurement overlay with fitted k and background; `examples/config_pulse774_validation.txt` reproduces the v1 comparison once the 3He data file is added |
-| #5 3D plot - result output | `plot_3d = 1`: 3D voxel activity of both snails at a chosen time, and activity over time and flow rate as a 3D surface |
+| #5 3D plot - result output | `loop_view = 1`: animated picture of the loop as in the experiment (core, RPP, irradiation snail, pipes, measurement snail with detector, pump), every voxel coloured by activity, with time playback; `plot_3d = 1`: activity over time and flow rate as a 3D surface |
 | #6 KATANA pump pulse - GIF generation | GIF works for any case; animates pump flow (pump pulse), reactor power (reactor pulse) or both; all cases and the measurement on the activity panel; frame count limited |
 
 ### New
@@ -23,7 +23,8 @@
 - **Pulse parameters from the config**: `freq_TRIGA`, `MA2_TRIGA`, `pulse_time_offset`, `pulse_power_scale`, `pulse_baseline_samples`, `pulse_file_pattern`. Several pulses can be compared at one flow rate.
 - **Outputs**: `summary.csv`, per-case `timeseries_*.csv`, `KATANA_results.xlsx`, scenario and pulse-processing plots, `run_info.txt` with software versions and SHA-256 of every input file, `config_used.txt`. Everything goes to `output_dir`.
 - **GIF** that works for any case: snail activity map, pump-flow and/or reactor-power trace, activity curves of all cases (with measurement if given); frame count limited by `gif_max_frames`.
-- **3D plots**: `plot_3d`, `plot_3d_nuclide`, `plot_3d_time`, `plot_3d_case`.
+- **Loop view** (`loop_<case>.html`, self-contained, offline): `loop_view`, `loop_view_nuclide`, `loop_view_time`, `loop_view_case`, `loop_view_frames`, `loop_view_decades`.
+- **3D surface**: `plot_3d`, `plot_3d_nuclide`.
 - **Command line**: `python KATANA_computational_tool.py [config] [--check] [--no-plots] [--show] [-o DIR] [--init]`.
 - **Config checking**: all errors reported at once before the run; unknown keys warned; inline comments; input files checked for existence up front.
 - **Tests** (`app/tests`): voxel-by-voxel regression against the v1 functions, closed-form recirculating equilibrium, exponential decay, ring closure, volume and energy conservation, config parsing, end-to-end run.

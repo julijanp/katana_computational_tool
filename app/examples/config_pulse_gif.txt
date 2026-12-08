@@ -17,3 +17,5 @@ gif = 1
 gif_nuclide = N17
 gif_max_frames = 200
 gif_fps = 15
+loop_view = 1
+loop_view_time = 8

@@ -1,10 +1,9 @@
-"""3D result plots (issue #5).
+"""3D result plots (issue #5), static part.
 
-* ``snail3d_<nuclide>_<case>_t<time>s.png`` - voxel activity of the irradiation
-  and the measurement snail at one instant, as 3D bars on the 6 x 22 voxel grid
-  (row = winding layer, column = position along the serpentine).
 * ``activity_surface_<nuclide>.png`` - measurement-snail activity as a surface
   over time and flow rate (needs three or more constant flow rates).
+
+The animated view of the loop is written by ``loopview.py``.
 """
 
 from __future__ import annotations
@@ -14,70 +13,13 @@ import os
 import numpy as np
 
 from .nuclear import NUCLIDES
-from .plotting import SEQ_BLUE, TEXT2, case_legend, style
+from .plotting import SEQ_BLUE, style
 
 
 def _cmap():
     from matplotlib import colors
 
     return colors.LinearSegmentedColormap.from_list("katana_blue", SEQ_BLUE)
-
-
-def snapshot_step(cfg, res, nuclide):
-    """Step index for the 3D snapshot: peak of the measurement-snail activity, or the given time."""
-    if cfg.plot_3d_time == "peak":
-        return int(np.argmax(res.meas(nuclide)))
-    return int(np.clip(np.argmin(np.abs(res.case.t - cfg.plot_3d_time)), 0, res.case.n_steps - 1))
-
-
-def plot_snail_bars(cfg, res, geometry, step, out_dir, written):
-    """3D bar chart of both snails' voxel activities at ``step`` (frame must be stored)."""
-    import matplotlib.pyplot as plt
-    from matplotlib import colors
-
-    style()
-    n = cfg.plot_3d_nuclide
-    c = res.case
-    ring = res.frame(step, n)
-    grids = [("Irradiation snail", geometry.irr_to_grid(ring)), ("Measurement snail", geometry.meas_to_grid(ring))]
-    cmap = _cmap()
-
-    fig = plt.figure(figsize=(15, 6.5))
-    rows, cols = grids[0][1].shape
-    xx, yy = np.meshgrid(np.arange(cols), np.arange(rows))
-    x, y = xx.ravel() - 0.4, yy.ravel() - 0.35
-    for i, (name, g) in enumerate(grids):
-        ax = fig.add_subplot(1, 2, i + 1, projection="3d")
-        z = g.ravel()
-        top = float(z.max()) if z.max() > 0 else 1.0
-        norm = colors.Normalize(vmin=0, vmax=top)
-        ax.bar3d(x, y, np.zeros_like(z), 0.8, 0.7, z, color=cmap(norm(z)), shade=True, edgecolor="none")
-        ax.set_xlabel("Column index", labelpad=8)
-        ax.set_ylabel("Row (layer)", labelpad=6)
-        ax.set_zlabel(f"{NUCLIDES[n]['label']} per voxel [Bq]", labelpad=10)
-        ax.set_xticks(range(0, cols, 3))
-        ax.set_yticks(range(rows))
-        ax.set_xlim(-0.5, cols - 0.5)
-        ax.set_ylim(-0.5, rows - 0.5)
-        ax.set_zlim(0, top * 1.05)
-        ax.view_init(elev=28, azim=-58)
-        total = float(z.sum())
-        ax.set_title(f"{name}: total {total:.4g} Bq", fontsize=13)
-        for pane in (ax.xaxis.pane, ax.yaxis.pane, ax.zaxis.pane):
-            pane.set_alpha(0.0)
-    pump = "pump on" if c.flow[step] > 0 else "pump off"
-    fig.suptitle(
-        f"{NUCLIDES[n]['label']} voxel activity at t = {c.t[step]:.2f} s  ({case_legend(res)}, "
-        f"P = {c.power_mw[step]:.3g} MW, {pump})",
-        fontsize=14,
-    )
-    fig.text(0.5, 0.02, "Separate vertical scales: activity decays between the two snails.", ha="center",
-             fontsize=10, color=TEXT2)
-    p = os.path.join(out_dir, f"snail3d_{n}_{c.label}_t{c.t[step]:.1f}s.png")
-    fig.savefig(p)
-    plt.close(fig)
-    written.append(p)
-    return p
 
 
 def plot_activity_surface(cfg, results, out_dir, written):

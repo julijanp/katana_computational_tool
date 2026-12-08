@@ -7,6 +7,8 @@ import shutil
 import time
 import warnings
 
+import numpy as np
+
 from .config import describe, resolve_path
 from .engine import simulate
 from .geometry import SNAIL_COLS, LoopGeometry
@@ -44,8 +46,8 @@ def run(cfg, log=print, make_plots=None, pre_warnings=()):
         cases = build_cases(cfg)
         if cfg.gif and not 0 <= cfg.gif_case < len(cases):
             raise ValueError(f"'gif_case' = {cfg.gif_case} but there are only {len(cases)} cases (0..{len(cases) - 1}).")
-        if cfg.plot_3d and cfg.plot_3d_case != "all" and not 0 <= cfg.plot_3d_case < len(cases):
-            raise ValueError(f"'plot_3d_case' = {cfg.plot_3d_case} but there are only {len(cases)} cases.")
+        if cfg.loop_view and cfg.loop_view_case != "all" and not 0 <= cfg.loop_view_case < len(cases):
+            raise ValueError(f"'loop_view_case' = {cfg.loop_view_case} but there are only {len(cases)} cases.")
         if cfg.measurement_file and not 0 <= cfg.measurement_case < len(cases):
             raise ValueError(f"'measurement_case' = {cfg.measurement_case} but there are only {len(cases)} cases.")
 
@@ -98,19 +100,28 @@ def run(cfg, log=print, make_plots=None, pre_warnings=()):
                 files.append(make_gif(cfg, results[cfg.gif_case], geometry, out_dir, measurement, log=log,
                                       all_results=results))
 
+            if cfg.loop_view:
+                from . import loopview
+
+                sel = range(len(results)) if cfg.loop_view_case == "all" else [cfg.loop_view_case]
+                for i in sel:
+                    r = results[i]
+                    steps = loopview.even_steps(r.case.n_steps, cfg.loop_view_frames)
+                    a = r.meas(cfg.loop_view_nuclide)
+                    start = (int(np.argmax(a)) if cfg.loop_view_time == "peak"
+                             else int(np.argmin(np.abs(r.case.t - cfg.loop_view_time))))
+                    steps = np.unique(np.append(steps, start))
+                    snap = simulate(  # cheap re-run that stores every voxel at the frame steps
+                        r.case, geometry, rr, cfg.nuclides, cfg.voxel_volume,
+                        legacy_v1_numerics=cfg.legacy_v1_numerics, initial_state=cfg.initial_state,
+                        frame_steps=steps, frame_nuclides=cfg.nuclides,
+                    )
+                    p = loopview.write_loop_html(cfg, snap, geometry, steps, out_dir, initial_step=start)
+                    files.append(p)
+                    log(f"  loop view saved: {p}")
             if cfg.plot_3d:
                 from . import plot3d
 
-                sel = range(len(results)) if cfg.plot_3d_case == "all" else [cfg.plot_3d_case]
-                for i in sel:
-                    r = results[i]
-                    step = plot3d.snapshot_step(cfg, r, cfg.plot_3d_nuclide)
-                    snap = simulate(  # cheap re-run that stores the whole loop at that step
-                        r.case, geometry, rr, cfg.nuclides, cfg.voxel_volume,
-                        legacy_v1_numerics=cfg.legacy_v1_numerics, initial_state=cfg.initial_state,
-                        frame_steps=[step], frame_nuclides=[cfg.plot_3d_nuclide],
-                    )
-                    plot3d.plot_snail_bars(cfg, snap, geometry, step, out_dir, files)
                 plot3d.plot_activity_surface(cfg, results, out_dir, files)
 
         if cfg.get("_config_file"):

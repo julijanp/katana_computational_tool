@@ -27,4 +27,4 @@ measurement_nuclide = N17
 output_dir = output_pulse774_validation
 plot_zoom = 0-40
 gif = 1
-plot_3d = 1
+loop_view = 1

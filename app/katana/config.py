@@ -99,11 +99,16 @@ SCHEMA = {
     "save_excel": ("bool", True, "output"),
     "save_timeseries": ("bool", True, "output"),
     "plot_zoom": ("intervals", [(0.0, 50.0)], "output"),
-    # --- 3D PLOTS ---
+    # --- LOOP VIEW (animated 2D loop, HTML) ---
+    "loop_view": ("bool", False, "loopview"),
+    "loop_view_nuclide": ("str", "N17", "loopview"),
+    "loop_view_time": ("peak_float", "peak", "loopview"),
+    "loop_view_case": ("all_int", 0, "loopview"),
+    "loop_view_frames": ("int", 240, "loopview"),
+    "loop_view_decades": ("float", 3.0, "loopview"),
+    # --- 3D PLOT (activity over time and flow rate) ---
     "plot_3d": ("bool", False, "plot3d"),
     "plot_3d_nuclide": ("str", "N17", "plot3d"),
-    "plot_3d_time": ("peak_float", "peak", "plot3d"),
-    "plot_3d_case": ("all_int", 0, "plot3d"),
     # --- GIF ---
     "gif": ("bool", False, "gif"),
     "gif_nuclide": ("str", "N17", "gif"),
@@ -358,15 +363,21 @@ def _validate(cfg):
         elif key not in nucs:
             nucs.append(key)
     cfg["nuclides"] = nucs
-    for k in ("gif_nuclide", "measurement_nuclide", "plot_3d_nuclide"):
+    for k in ("gif_nuclide", "measurement_nuclide", "plot_3d_nuclide", "loop_view_nuclide"):
         v = cfg[k].upper().replace("-", "")
         cfg[k] = v
     if cfg.gif and cfg.gif_nuclide not in nucs:
         errors.append(f"'gif_nuclide' {cfg.gif_nuclide} is not in 'nuclides'.")
     if cfg.plot_3d and cfg.plot_3d_nuclide not in nucs:
         errors.append(f"'plot_3d_nuclide' {cfg.plot_3d_nuclide} is not in 'nuclides'.")
-    if cfg.plot_3d_time != "peak" and cfg.plot_3d_time < 0:
-        errors.append("'plot_3d_time' must be >= 0 s or 'peak'.")
+    if cfg.loop_view and cfg.loop_view_nuclide not in nucs:
+        errors.append(f"'loop_view_nuclide' {cfg.loop_view_nuclide} is not in 'nuclides'.")
+    if cfg.loop_view_time != "peak" and cfg.loop_view_time < 0:
+        errors.append("'loop_view_time' must be >= 0 s or 'peak'.")
+    if cfg.loop_view_frames < 2:
+        errors.append("'loop_view_frames' must be >= 2.")
+    if cfg.loop_view_decades <= 0:
+        errors.append("'loop_view_decades' must be > 0.")
     if cfg.measurement_file and cfg.measurement_nuclide not in nucs:
         errors.append(f"'measurement_nuclide' {cfg.measurement_nuclide} is not in 'nuclides'.")
     for n in ("N16", "N17", "O19"):
@@ -521,8 +532,10 @@ def describe(cfg):
     if cfg.measurement_file:
         lines.append(f"Measurement overlay  : {cfg.measurement_file}")
     lines.append(f"GIF                  : {'yes' if cfg.gif else 'no'}")
+    if cfg.loop_view:
+        lines.append(f"Loop view (HTML)     : {cfg.loop_view_nuclide}, opens at t = {cfg.loop_view_time}, case {cfg.loop_view_case}")
     if cfg.plot_3d:
-        lines.append(f"3D plots             : {cfg.plot_3d_nuclide}, t = {cfg.plot_3d_time}, case {cfg.plot_3d_case}")
+        lines.append(f"3D activity surface  : {cfg.plot_3d_nuclide}")
     lines.append("=" * 60)
     return "\n".join(lines)
 
@@ -584,8 +597,9 @@ output_dir = output_files
 plot_zoom = 0-50                   # s, extra zoomed plots
 show_plots = 0
 gif = 0                            # animated GIF (snail map, pump flow / reactor power, activity)
-plot_3d = 0                        # 3D snail voxel bars (+ activity surface over time and flow rate)
-# plot_3d_time = peak              # s, or 'peak'
+loop_view = 0                      # animated view of the loop (HTML): every voxel coloured by activity
+# loop_view_time = peak            # s, or 'peak': time at which the view opens
+plot_3d = 0                        # 3D surface: activity vs time and flow rate (3+ flow rates)
 """
 
 

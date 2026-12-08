@@ -1,6 +1,6 @@
 # ==============================
 # KATANA CONFIGURATION FILE (v2.0)
-# Example (issue #6): pump pulse at full steady power, with GIF and 3D snapshot
+# Example (issues #5, #6): pump pulse at full steady power, with GIF and loop view
 # Pump starts at 32 s and stops at 115 s, as in the 3 October 2025 experiment.
 # ==============================
 irradiation_scenario = steady
@@ -16,6 +16,6 @@ gif = 1
 gif_nuclide = N17
 gif_max_frames = 200
 gif_fps = 15
-plot_3d = 1
-plot_3d_nuclide = N17
-plot_3d_time = peak                # or a time in s, e.g. 80
+loop_view = 1                      # loop_Q500.html: every voxel coloured by activity
+loop_view_nuclide = N17
+loop_view_time = peak              # view opens here; or a time in s, e.g. 80

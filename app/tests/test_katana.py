@@ -290,8 +290,8 @@ measurement_file = meas.csv
 measurement_scale = 10
 gif = 1
 gif_max_frames = 20
-plot_3d = 1
-plot_3d_time = 50
+loop_view = 1
+loop_view_time = 50
 output_dir = out
 """,
     )
@@ -311,7 +311,7 @@ output_dir = out
     files = set(os.listdir(tmp_path / "out"))
     for f in ("summary.csv", "timeseries_Q500.csv", "KATANA_results.xlsx", "run_info.txt", "config_used.txt",
               "activity_N17.png", "measurement_comparison.png", "scenario_Q500.png", "activity_N17_Q500.gif",
-              "snail3d_N17_Q500_t50.0s.png"):
+              "loop_Q500.html"):
         assert f in files, f
     import pandas as pd
 
@@ -324,7 +324,7 @@ def load_config_without_measurement(path):
     raw = read_config_file(path)
     raw.pop("measurement_file")
     raw["gif"] = "0"
-    raw["plot_3d"] = "0"
+    raw["loop_view"] = "0"
     return build_config(raw, base_dir=os.path.dirname(path))
 
 
@@ -340,6 +340,22 @@ def test_gif_shows_what_drives_the_case():
     assert driver_panels(case([500] * 3, [0.25] * 3)) == ["flow"]              # constant
 
 
+def test_loop_view_draws_every_voxel_in_flow_order(geom):
+    """Each ring voxel is drawn once; pipe voxels are contiguous along the route."""
+    from katana.loopview import build_layout
+
+    lay = build_layout(geom)
+    assert len(lay["items"]) == geom.size and all(it is not None for it in lay["items"])
+    items = lay["items"]
+    for a, b in zip(items, items[1:]):
+        if "p" in a and "p" in b:  # consecutive pipe voxels touch
+            assert np.allclose(a["p"][-1], b["p"][0], atol=1e-6)
+    irr = [it["rc"] for it in items[geom.irr]]
+    assert irr[0] == [0, 21] and irr[-1] == [5, 21]   # in and out at the back, column 0 on the core side
+    meas = [it["rc"] for it in items[geom.meas]]
+    assert meas[0] == [0, 0] and meas[-1] == [5, 0]
+
+
 def test_activity_surface_needs_three_flow_rates(tmp_path):
     import matplotlib
 
@@ -347,11 +363,11 @@ def test_activity_surface_needs_three_flow_rates(tmp_path):
     from katana.run import run
 
     p = _write(tmp_path, "irradiation_scenario = steady\nsimulation_time = 30\nflow_rate_ramp = 200, 400, 600\n"
-                         "reactor_power = 250\nplot_3d = 1\nplot_3d_case = all\noutput_dir = out\n")
+                         "reactor_power = 250\nplot_3d = 1\nloop_view = 1\nloop_view_case = all\noutput_dir = out\n")
     run(load_config(p), log=lambda *a: None)
     files = os.listdir(tmp_path / "out")
     assert "activity_surface_N17.png" in files
-    assert sum(f.startswith("snail3d_N17_") for f in files) == 3
+    assert sum(f.startswith("loop_Q") for f in files) == 3
 
 
 def test_cli_init_and_check(tmp_path, capsys):
