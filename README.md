@@ -64,7 +64,7 @@ These results demonstrate that the flow field in the activation loop can be effe
 
 ## Setup
 
-Version 2.0 (December 2026). See [CHANGELOG.md](CHANGELOG.md) for what changed since v1.
+Version 0.2 (December 2026). See [CHANGELOG.md](CHANGELOG.md) for what changed since v0.1.
 
 Requirements: Python ≥ 3.8 with NumPy, Pandas, Matplotlib, openpyxl and Pillow.
 
