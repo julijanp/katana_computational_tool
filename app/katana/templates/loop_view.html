@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root { --bg:#fafaf8; --panel:#ffffff; --text:#191919; --text2:#666666; --line:#e2e2de; --accent:#2370cd; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font:13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { display:grid; grid-template-columns: 1fr 290px; grid-template-rows: auto 1fr 190px; height:100vh; }
+  header { grid-column:1 / 3; padding:10px 16px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:14px; }
+  header h1 { font-size:16px; font-weight:600; margin:0; }
+  header span { color:var(--text2); }
+  #view { position:relative; overflow:hidden; min-height:0; }
+  #loop { display:block; width:100%; height:100%; }
+  #tip { position:absolute; display:none; padding:4px 8px; background:#fff; border:1px solid var(--line); border-radius:6px;
+    box-shadow:0 2px 8px rgba(0,0,0,.08); font-size:12px; pointer-events:none; white-space:nowrap; }
+  aside { grid-row:2 / 4; grid-column:2; border-left:1px solid var(--line); padding:14px 16px; overflow:auto; background:var(--panel); }
+  aside h2 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--text2); margin:16px 0 6px; font-weight:600; }
+  aside h2:first-child { margin-top:0; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  button, select { font:inherit; padding:5px 10px; border:1px solid #cfcfca; background:#fff; border-radius:6px; cursor:pointer; color:var(--text); }
+  button:hover { border-color:var(--accent); }
+  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  input[type=range] { width:100%; }
+  table.read { width:100%; border-collapse:collapse; }
+  table.read td { padding:2px 0; }
+  table.read td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  #note { color:var(--text2); font-size:11.5px; margin-top:14px; }
+  #chartbox { grid-column:1; border-top:1px solid var(--line); position:relative; min-height:0; }
+  #chart { width:100%; height:100%; display:block; cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1 id="title"></h1><span id="sub"></span></header>
+  <div id="view"><canvas id="loop"></canvas><div id="tip"></div></div>
+  <aside>
+    <h2>Time</h2>
+    <div class="row"><button id="play">Play</button>
+      <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <button id="toPeak" title="Jump to the activity peak in the measurement snail">Peak</button></div>
+    <input id="slider" type="range" min="0" step="1">
+    <table class="read">
+      <tr><td>Time</td><td id="rT"></td></tr>
+      <tr><td>Pump</td><td id="rQ"></td></tr>
+      <tr><td>Reactor power</td><td id="rP"></td></tr>
+      <tr><td>Measurement snail</td><td id="rA"></td></tr>
+    </table>
+    <h2>Nuclide</h2>
+    <div class="row" id="nucs"></div>
+    <h2>Activity per voxel</h2>
+    <div class="row"><button id="scLin" class="on">Linear</button><button id="scLog">Log</button></div>
+    <canvas id="legend" width="258" height="58"></canvas>
+    <div class="row" style="margin-top:10px"><button id="png">Save PNG</button></div>
+    <div id="note"></div>
+  </aside>
+  <div id="chartbox"><canvas id="chart"></canvas></div>
+</div>
+<script id="katana-data" type="application/json">__KATANA_DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("katana-data").textContent);
+const LY = D.layout, L = D.ring_size;
+
+// ---------- colour scale: sequential blue; grey = negligible activity ----------
+const RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
+const LOW = "#d9d9d5";
+const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+const ramp = RAMP.map(hex);
+const COL = [LOW];
+for (let q = 1; q < 256; q++) {
+  const t = (q - 1) / 254 * (ramp.length - 1), i = Math.min(Math.floor(t), ramp.length - 2), f = t - i;
+  const c = [0, 1, 2].map(k => Math.round(ramp[i][k] * (1 - f) + ramp[i + 1][k] * f));
+  COL.push(`rgb(${c[0]},${c[1]},${c[2]})`);
+}
+function b64(s) { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+const NUC = {};
+D.nuclides.forEach(n => { n.q = b64(n.frames_b64); NUC[n.key] = n; });
+let nuc = D.default_nuclide, frame = D.start_frame, logScale = false;
+
+function activity(n, q) { return q > 0 ? Math.pow(10, n.lmin + (q - 1) / 254 * (n.lmax - n.lmin)) : 0; }
+function colourIndex(n, a) {
+  if (a <= 0) return 0;
+  if (logScale) { const t = (Math.log10(a) - n.lmin) / (n.lmax - n.lmin); return t < 0 ? 0 : 1 + Math.round(254 * Math.min(t, 1)); }
+  const t = a / Math.pow(10, n.lmax); return t < 0.004 ? 0 : 1 + Math.round(254 * Math.min(t, 1));
+}
+const voxA = id => activity(NUC[nuc], NUC[nuc].q[frame * L + id]);
+function fmt(v) { return v >= 1e4 || (v > 0 && v < 0.1) ? v.toExponential(2) : v.toPrecision(3); }
+
+// ---------- loop drawing ----------
+const cv = document.getElementById("loop"), view = document.getElementById("view");
+let tf = { s: 1, ox: 0, oy: 0 };
+function drawLoop(target) {
+  const g = (target || cv).getContext("2d"), dpr = window.devicePixelRatio || 1;
+  const w = view.clientWidth, h = view.clientHeight;
+  if (!target) { cv.width = w * dpr; cv.height = h * dpr; }
+  const s = Math.min(w / LY.W, h / LY.H); tf = { s, ox: (w - LY.W * s) / 2, oy: (h - LY.H * s) / 2 };
+  g.setTransform(dpr * s, 0, 0, dpr * s, dpr * tf.ox, dpr * tf.oy);
+  g.fillStyle = "#fafaf8"; g.fillRect(-tf.ox / s, -tf.oy / s, w / s, h / s);
+  // context
+  const r = LY.rpp; g.fillStyle = "#efefec"; g.strokeStyle = "#d0d0ca"; g.lineWidth = 1;
+  g.fillRect(r[0], r[1], r[2], r[3]); g.strokeRect(r[0], r[1], r[2], r[3]);
+  g.beginPath(); g.arc(LY.core.cx, LY.core.cy, LY.core.r, 0, 2 * Math.PI); g.fillStyle = "rgba(242,166,0,0.35)"; g.fill();
+  g.strokeStyle = "#d29000"; g.stroke();
+  g.strokeStyle = "#c9c9c4"; g.lineWidth = 1;
+  LY.boxes.forEach(b => { g.fillStyle = "#ffffff"; g.fillRect(b[0], b[1], b[2], b[3]); g.strokeRect(b[0], b[1], b[2], b[3]); });
+  g.strokeStyle = "#b5b5af"; g.lineWidth = 3; g.lineCap = "round";
+  LY.turns.forEach(p => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.stroke(); });
+  // voxels
+  const n = NUC[nuc];
+  g.lineCap = "butt"; g.lineJoin = "round"; g.lineWidth = LY.pipe_width;
+  LY.items.forEach((it, id) => {
+    const c = COL[colourIndex(n, voxA(id))];
+    if (it.r) { g.fillStyle = c; g.fillRect(it.r[0], it.r[1], it.r[2], it.r[3]); }
+    else { g.strokeStyle = c; g.beginPath(); it.p.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.stroke(); }
+  });
+  // voxel boundaries on pipes
+  g.strokeStyle = "#fafaf8"; g.lineWidth = 1.2;
+  LY.items.forEach(it => { if (!it.p) return; const a = it.p[0], b = it.p[1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    const nx = -dy / l * LY.pipe_width / 2, ny = dx / l * LY.pipe_width / 2;
+    g.beginPath(); g.moveTo(a[0] + nx, a[1] + ny); g.lineTo(a[0] - nx, a[1] - ny); g.stroke(); });
+  // flow arrows
+  g.fillStyle = "#191919";
+  LY.arrows.forEach(a => { const [x, y] = a.pos, [dx, dy] = a.dir, sz = 7;
+    g.beginPath(); g.moveTo(x + dx * sz, y + dy * sz); g.lineTo(x - dx * sz - dy * sz * 0.7, y - dy * sz + dx * sz * 0.7);
+    g.lineTo(x - dx * sz + dy * sz * 0.7, y - dy * sz - dx * sz * 0.7); g.closePath(); g.fill(); });
+  // detector (measurement position)
+  const d = LY.detector; g.fillStyle = "#3a3a3a"; g.fillRect(d[0] - 22, d[1] - 5, 44, 10);
+  // labels
+  g.textBaseline = "middle";
+  LY.labels.forEach(l => { g.textAlign = l.align; g.fillStyle = l.small ? "#666" : "#191919";
+    g.font = `${l.bold ? "600 " : ""}${l.small ? 11 : 13}px system-ui, sans-serif`; g.fillText(l.text, l.x, l.y); });
+  g.textAlign = "left"; g.fillStyle = "#666"; g.font = "11px system-ui, sans-serif";
+  g.fillText("◂ measurement position (detector)", d[0] + 28, d[1]);
+  g.fillText(`t = ${D.frame_t[frame].toFixed(2)} s`, 12, LY.H - 14);
+}
+
+// hover: which voxel is under the cursor
+function hit(mx, my) {
+  const x = (mx - tf.ox) / tf.s, y = (my - tf.oy) / tf.s;
+  let best = -1, bd = 1e9;
+  LY.items.forEach((it, id) => {
+    if (it.r) { if (x >= it.r[0] && x <= it.r[0] + it.r[2] && y >= it.r[1] && y <= it.r[1] + it.r[3]) { best = id; bd = 0; } }
+    else for (let i = 0; i < it.p.length - 1; i++) {
+      const a = it.p[i], b = it.p[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2));
+      const dd = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); if (dd < bd && dd < LY.pipe_width) { bd = dd; best = id; }
+    }
+  });
+  return best;
+}
+const tip = document.getElementById("tip");
+cv.addEventListener("mousemove", e => {
+  const r = cv.getBoundingClientRect(), id = hit(e.clientX - r.left, e.clientY - r.top);
+  if (id < 0) { tip.style.display = "none"; return; }
+  const it = LY.items[id];
+  const where = it.rc ? `${it.s}, pass ${it.rc[0] + 1}, column ${it.rc[1]}` : `${it.s}, voxel ${it.k + 1}`;
+  tip.innerHTML = `${where}<br><b>${fmt(voxA(id))} Bq</b> ${NUC[nuc].html} (${(voxA(id) / D.voxel_volume).toPrecision(3)} Bq/cm³)`;
+  tip.style.display = "block"; tip.style.left = (e.clientX - r.left + 14) + "px"; tip.style.top = (e.clientY - r.top + 10) + "px";
+});
+cv.addEventListener("mouseleave", () => tip.style.display = "none");
+
+// ---------- legend ----------
+function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))), m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+function fmt0(v) { return v === 0 ? "0" : v >= 1e4 ? v.toExponential(0) : String(+v.toPrecision(3)); }
+function drawLegend() {
+  const c = document.getElementById("legend"), g = c.getContext("2d"), n = NUC[nuc];
+  const w = c.width, x0 = 6, x1 = w - 12, y = 6, hh = 16, vmax = Math.pow(10, n.lmax);
+  g.clearRect(0, 0, w, c.height);
+  for (let i = 0; i <= x1 - x0; i++) { g.fillStyle = COL[1 + Math.round(254 * i / (x1 - x0))]; g.fillRect(x0 + i, y, 1, hh); }
+  g.fillStyle = "#666"; g.font = "11px system-ui, sans-serif"; g.textAlign = "center";
+  const tick = (x, s) => { g.fillRect(x, y + hh, 1, 4); g.fillText(s, x, y + hh + 16); };
+  if (logScale) { for (let e = Math.ceil(n.lmin); e <= Math.floor(n.lmax); e++)
+      tick(x0 + (e - n.lmin) / (n.lmax - n.lmin) * (x1 - x0), e >= 0 && e <= 4 ? String(Math.pow(10, e)) : "1e" + e); }
+  else { const st = niceStep(vmax / 4); for (let v = 0; v <= vmax * 1.0001; v += st) tick(x0 + v / vmax * (x1 - x0), fmt0(v)); }
+  g.textAlign = "left";
+  g.fillText("Bq per voxel; grey: below " + fmt(logScale ? Math.pow(10, n.lmin) : 0.004 * vmax) + " Bq", x0, y + hh + 32);
+}
+
+// ---------- chart: activity, flow and power on separate strips ----------
+const chart = document.getElementById("chart");
+const varies = a => Math.max(...a) > Math.min(...a);
+const strips = [{ key: "meas", h: 0.5 }];
+if (varies(D.series.flow) || !varies(D.series.power)) strips.push({ key: "flow", h: 0.25 });
+if (varies(D.series.power)) strips.push({ key: "power", h: 0.25 });
+let plotArea = null;
+function drawChart() {
+  const dpr = window.devicePixelRatio || 1, W = chart.clientWidth, H = chart.clientHeight;
+  chart.width = W * dpr; chart.height = H * dpr;
+  const g = chart.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const t = D.series.t, tmax = t[t.length - 1], left = 86, right = 14, top = 8, bottom = 22;
+  const ph = H - top - bottom, tot = strips.reduce((a, s) => a + s.h, 0), X = v => left + v / tmax * (W - left - right);
+  plotArea = { left, right: W - right, tmax };
+  let y0 = top;
+  strips.forEach(s => {
+    const h = ph * s.h / tot - 8, ys = s.key === "meas" ? D.series.meas[nuc] : D.series[s.key];
+    const ymax = Math.max(...ys) * 1.1 || 1, Y = v => y0 + h - v / ymax * h;
+    g.strokeStyle = "#e2e2de"; g.lineWidth = 1; g.beginPath(); g.moveTo(left, y0 + h); g.lineTo(W - right, y0 + h); g.stroke();
+    g.fillStyle = "#666"; g.font = "11px system-ui, sans-serif"; g.textAlign = "right";
+    g.fillText(s.key === "meas" ? "Activity [Bq]" : s.key === "flow" ? "Flow [l/s]" : "Power [MW]", left - 6, y0 + 10);
+    g.fillText(fmt(ymax / 1.1), left - 6, y0 + 24); g.fillText("0", left - 6, y0 + h);
+    g.strokeStyle = s.key === "meas" ? "#2370cd" : "#6aabf1"; g.lineWidth = s.key === "meas" ? 2 : 1.5; g.beginPath();
+    for (let i = 0; i < t.length; i++) {
+      if (s.key === "meas") { i ? g.lineTo(X(t[i]), Y(ys[i])) : g.moveTo(X(t[i]), Y(ys[i])); }
+      else { if (i) g.lineTo(X(t[i]), Y(ys[i - 1])); else g.moveTo(X(t[i]), Y(ys[i])); g.lineTo(X(t[i]), Y(ys[i])); }
+    }
+    g.stroke(); y0 += h + 8;
+  });
+  g.fillStyle = "#666"; g.textAlign = "center";
+  const st = niceStep(tmax / 6); for (let v = 0; v <= tmax + 1e-9; v += st) g.fillText(String(+v.toFixed(3)), X(v), H - 6);
+  g.textAlign = "right"; g.fillText("t [s]", left - 6, H - 6);
+  const tc = D.frame_t[frame];
+  g.strokeStyle = "#191919"; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(X(tc), top); g.lineTo(X(tc), H - bottom); g.stroke(); g.setLineDash([]);
+}
+chart.addEventListener("click", e => {
+  if (!plotArea) return; const r = chart.getBoundingClientRect();
+  const tc = (e.clientX - r.left - plotArea.left) / (plotArea.right - plotArea.left) * plotArea.tmax;
+  let best = 0; D.frame_t.forEach((v, i) => { if (Math.abs(v - tc) < Math.abs(D.frame_t[best] - tc)) best = i; });
+  setFrame(best);
+});
+
+// ---------- UI ----------
+const slider = document.getElementById("slider"); slider.max = D.n_frames - 1;
+function readouts() {
+  const q = D.frame_flow[frame];
+  document.getElementById("rT").textContent = D.frame_t[frame].toFixed(2) + " s";
+  document.getElementById("rQ").textContent = q > 0 ? "on, " + q.toPrecision(3) + " l/s" : "off";
+  document.getElementById("rP").textContent = D.frame_power[frame].toPrecision(3) + " MW";
+  document.getElementById("rA").innerHTML = fmt(D.frame_meas[nuc][frame]) + " Bq " + NUC[nuc].html;
+}
+function setFrame(f) { frame = Math.max(0, Math.min(D.n_frames - 1, f)); slider.value = frame; drawLoop(); readouts(); drawChart(); }
+slider.addEventListener("input", () => setFrame(+slider.value));
+const nucBox = document.getElementById("nucs");
+D.nuclides.forEach(n => { const b = document.createElement("button"); b.innerHTML = n.html; b.dataset.n = n.key;
+  b.addEventListener("click", () => { nuc = n.key; nucBox.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.n === nuc));
+    drawLegend(); setFrame(frame); }); nucBox.appendChild(b); });
+nucBox.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.n === nuc));
+const setScale = lg => { logScale = lg; document.getElementById("scLog").classList.toggle("on", lg);
+  document.getElementById("scLin").classList.toggle("on", !lg); drawLegend(); drawLoop(); };
+document.getElementById("scLin").addEventListener("click", () => setScale(false));
+document.getElementById("scLog").addEventListener("click", () => setScale(true));
+document.getElementById("toPeak").addEventListener("click", () => { const a = D.frame_meas[nuc]; setFrame(a.indexOf(Math.max(...a))); });
+let playing = false, last = 0, acc = 0;
+const playBtn = document.getElementById("play");
+playBtn.addEventListener("click", () => { playing = !playing; playBtn.textContent = playing ? "Pause" : "Play";
+  if (playing && frame >= D.n_frames - 1) setFrame(0); });
+document.getElementById("png").addEventListener("click", () => {
+  const off = document.createElement("canvas"), dpr = window.devicePixelRatio || 1;
+  off.width = cv.width; off.height = cv.height; drawLoop(off);
+  const a = document.createElement("a"); a.href = off.toDataURL("image/png");
+  a.download = `katana_loop_${D.case}_t${D.frame_t[frame].toFixed(1)}s.png`; a.click(); });
+document.getElementById("title").textContent = D.title;
+document.getElementById("sub").textContent = `KATANA computational tool v${D.version} · ${D.n_frames} frames`;
+document.getElementById("note").textContent = LY.note;
+window.addEventListener("resize", () => { drawLoop(); drawChart(); });
+function tick(ts) {
+  requestAnimationFrame(tick);
+  if (playing) { acc += Math.min(ts - last, 100) / 1000 * 15 * (+document.getElementById("speed").value);
+    if (acc >= 1) { const k = Math.floor(acc); acc -= k;
+      if (frame + k >= D.n_frames) { setFrame(D.n_frames - 1); playing = false; playBtn.textContent = "Play"; } else setFrame(frame + k); } }
+  last = ts;
+}
+drawLegend(); setFrame(frame); requestAnimationFrame(tick);
+</script>
+</body>
+</html>

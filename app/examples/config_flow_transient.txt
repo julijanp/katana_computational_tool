@@ -1,0 +1,31 @@
+# ==============================
+# KATANA CONFIGURATION FILE (v2.0)
+# Example: pump transient at full steady power
+# (scenario of the 3 October 2025 validation, README "Pump transient scenario")
+# ==============================
+
+# --- GENERAL ---
+irradiation_scenario = steady
+simulation_time = 200              # s
+time_step = auto
+voxel_volume = 21.65
+nuclides = N16, N17, O19
+rr_file = ../WACT_RR.xlsx
+initial_state = saturated          # reactor at power long before the pump starts
+
+# --- LOOP ---
+loop_configuration = short
+
+# --- FLOW ---
+flow_rate_ramp = 500               # cm^3/s (0.5 l/s)
+pump_schedule = 32-115             # s, pump on
+
+# --- STEADY MODE ---
+reactor_power = 250                # kW
+
+# --- UNCERTAINTY ---
+uncertainty_N17 = 0.08             # illustrative relative 1-sigma on the N-17 reaction rate
+
+# --- OUTPUT ---
+output_dir = output_flow_transient
+plot_zoom = 25-60

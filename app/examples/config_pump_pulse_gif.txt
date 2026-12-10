@@ -1,0 +1,21 @@
+# ==============================
+# KATANA CONFIGURATION FILE (v2.0)
+# Example (issues #5, #6): pump pulse at full steady power, with GIF and loop view
+# Pump starts at 32 s and stops at 115 s, as in the 3 October 2025 experiment.
+# ==============================
+irradiation_scenario = steady
+simulation_time = 200
+rr_file = ../WACT_RR.xlsx
+initial_state = saturated
+flow_rate_ramp = 500
+pump_schedule = 32-115
+reactor_power = 250
+output_dir = output_pump_pulse_gif
+plot_zoom = 25-60
+gif = 1
+gif_nuclide = N17
+gif_max_frames = 200
+gif_fps = 15
+loop_view = 1                      # loop_Q500.html: every voxel coloured by activity
+loop_view_nuclide = N17
+loop_view_time = peak              # view opens here; or a time in s, e.g. 80

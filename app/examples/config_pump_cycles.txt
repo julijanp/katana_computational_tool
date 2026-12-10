@@ -1,0 +1,14 @@
+# ==============================
+# KATANA CONFIGURATION FILE (v2.0)
+# Example: several pump start/stop cycles, three flow rates on a common time axis
+# ==============================
+irradiation_scenario = steady
+simulation_time = 400
+voxel_volume = 21.65
+rr_file = ../WACT_RR.xlsx
+initial_state = saturated
+flow_rate_ramp = 670, 500, 200
+pump_schedule = 20-80, 120-180, 240-end
+reactor_power = 250
+output_dir = output_pump_cycles
+plot_zoom = 0-100
